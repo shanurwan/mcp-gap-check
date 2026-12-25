@@ -67,9 +67,11 @@ def check_gap(tool, gap, docs, before, reqs, repeat, pool):
         return {**out, "status": "no fix", "note": problem}
     after = test(new, reqs, repeat, pool)
     table = [{"ask": r["ask"], "before": score(before, r["ask"]), "after": score(after, r["ask"])} for r in reqs]
-    out.update(fix=fix, after=score(after), table=table, after_runs=after)
-    if out["after"][0] <= out["before"][0]:
-        return {**out, "status": "fix didn't help", "note": "The change did no better than the original in the same test."}
+    for t in table:
+        t["gain"] = rules.gain(tool, fix["edits"], *([r for r in runs if r["ask"] == t["ask"]] for runs in (before, after)))
+    out.update(fix=fix, after=score(after), gain=sum(t["gain"] for t in table), table=table, after_runs=after)
+    if out["gain"] < 2:
+        return {**out, "status": "fix didn't help", "note": "The change won fewer than 2 runs that the original tool could not have won."}
     worse = [t["ask"] for t in table if t["after"][0] < t["before"][0]]
     v = claude.role("reviewer", {"claimed_gap": {k: gap[k] for k in ("title", "docs_quote", "tool_quote")}, "tool": tool, "documentation": docs, "proposed_change": fix,
                                  "test_results": table, "calls_before": seen, "calls_after": [{"user asked": r["ask"], "call": r["accepted"]} for r in after if not r["missed"]][:4]},

@@ -45,6 +45,16 @@ class Rules(unittest.TestCase):
         self.assertIn("expires_in", new["inputSchema"]["properties"])
         self.assertNotIn("expires_in", TOOL["inputSchema"]["properties"])
 
+    def test_gain_needs_a_call_the_old_tool_refused(self):
+        miss, new, old = ({"missed": m, "accepted": a} for m, a in (([1], None), ([], {"text": "a", "expires_in": 5}), ([], {"text": "a"})))
+        words = [{"op": "replace_text", "path": "/description", "old": "note", "new": "memo"}]
+        self.assertEqual(rules.gain(TOOL, [ADD], [miss, miss], [new, new]), 2)
+        self.assertEqual(rules.gain(TOOL, [ADD], [miss, miss], [old, old]), 0)
+        self.assertEqual(rules.gain(TOOL, [ADD], [old, old], [new, new]), 0)
+        self.assertEqual(rules.gain(TOOL, words, [miss, miss], [old, old]), 2)
+        self.assertTrue(rules.matches("+15550051310", "15550051310"))
+        self.assertFalse(rules.matches("+15", "15"))
+
     def test_bad_patches(self):
         for want, edits in {
             "1 to 6": [], "refuses a call": [ADD, {"op": "add", "path": "/inputSchema/required/-", "value_json": '"expires_in"'}],

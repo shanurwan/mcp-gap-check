@@ -50,7 +50,8 @@ def parsed(v):
 
 
 def norm(v):
-    return re.sub(r"\s+", " ", v if isinstance(v, str) else json.dumps(v)).strip().lower()
+    s = re.sub(r"\s+", " ", v if isinstance(v, str) else json.dumps(v)).strip().lower()
+    return s[1:] if re.fullmatch(r"\+\d{7,15}", s) else s  # +15550051310 and 15550051310 are the same number
 
 
 def matches(got, want):
@@ -129,3 +130,16 @@ def patch_is_safe(tool, edits, accepted_calls):
     if any(not v.is_valid(c) for c in accepted_calls):
         return None, "refuses a call the tool accepts today"
     return new, None
+
+
+def gain(tool, edits, before, after):
+    """Count the runs that the change won. before and after are runs of the same single request.
+
+    A schema change earns a run only if the original tool would have refused that call.
+    Otherwise the agent could have made the same call all along, and the win is luck.
+    """
+    v = jsonschema.Draft202012Validator(tool["inputSchema"])
+    schema_change = any(e["path"].startswith("/inputSchema/") for e in edits)
+    won = [r for r in after if not r["missed"] and not (schema_change and v.is_valid(r["accepted"]))]
+    more = sum(not r["missed"] for r in after) - sum(not r["missed"] for r in before)
+    return max(0, min(len(won), more))

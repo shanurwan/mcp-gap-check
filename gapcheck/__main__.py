@@ -10,8 +10,8 @@ def report(r):
         g = f["gap"]
         out += [f"## {i}. {g['title']}\n", f"**{f['status']}**. {f['note']}\n", f"Documentation ({f['page']}):\n\n> {g['docs_quote']}\n", f"Tool:\n\n> {g['tool_quote']}\n"]
         if "after" in f:
-            out += ["| Request | Tool as it is | With the change |", "|---|---|---|"] + [f"| {t['ask']} | {line(t['before'])} | {line(t['after'])} |" for t in f["table"]]
-            out += [f"| **All** | **{line(f['before'])}** | **{line(f['after'])}** |\n", f"Change: {f['fix']['summary']}\n", "```json", json.dumps(f["fix"]["edits"], indent=1, ensure_ascii=False), "```\n"]
+            out += ["| Request | Tool as it is | With the change | Won by the change |", "|---|---|---|---|"] + [f"| {t['ask']} | {line(t['before'])} | {line(t['after'])} | {t['gain']} |" for t in f["table"]]
+            out += [f"| **All** | **{line(f['before'])}** | **{line(f['after'])}** | **{f['gain']}** |\n", f"Change: {f['fix']['summary']}\n", "```json", json.dumps(f["fix"]["edits"], indent=1, ensure_ascii=False), "```\n"]
         else:
             out += [f"Requests met with the tool as it is: {line(f['before'])}\n"]
     out += ["## Not tested\n"] + [f"- {g['title']}" for g in r["not_tested"]] + [f"- {g['title']} (thrown away: {g['rejected']})" for g in r["scouted"] if g["rejected"]]
