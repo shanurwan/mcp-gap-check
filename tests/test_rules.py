@@ -53,7 +53,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(rules.gain(TOOL, [ADD], [old, old], [new, new]), 0)
         self.assertEqual(rules.gain(TOOL, words, [miss, miss], [old, old]), 2)
         self.assertTrue(rules.matches("+15550051310", "15550051310"))
+        self.assertTrue(rules.matches("+1 555-005 1310", "15550051310"))
         self.assertFalse(rules.matches("+15", "15"))
+        self.assertFalse(rules.matches("2027-01-05", "20270105"))
 
     def test_set(self):
         capped = json.loads(json.dumps(TOOL))

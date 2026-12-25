@@ -51,7 +51,8 @@ def parsed(v):
 
 def norm(v):
     s = re.sub(r"\s+", " ", v if isinstance(v, str) else json.dumps(v)).strip().lower()
-    return s[1:] if re.fullmatch(r"\+\d{7,15}", s) else s  # +15550051310 and 15550051310 are the same number
+    phone = re.sub(r"[ ()-]", "", s)
+    return phone.lstrip("+") if re.fullmatch(r"\+\d{7,15}", phone) else s  # +1 555 005-1310 and 15550051310 are the same number
 
 
 def matches(got, want):
