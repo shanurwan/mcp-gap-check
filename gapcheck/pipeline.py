@@ -23,7 +23,7 @@ GAPS = obj(gaps=arr(obj(title=S, docs_quote=S, tool_quote=S, why=S)))
 GROUPS = obj(groups=arr(arr({"type": "integer"})))
 REQUESTS = obj(requests=arr(obj(ask=S, needs=arr(obj(key=S, value=S)))))
 EDITS = obj(edits=arr({"type": "object", "additionalProperties": False, "required": ["op", "path"], "properties": {
-    "op": {"enum": ["add", "replace_text"]}, "path": S, "value_json": S, "old": S, "new": S}}), summary=S)
+    "op": {"enum": ["add", "set", "replace_text"]}, "path": S, "value_json": S, "old": S, "new": S}}), summary=S)
 VERDICT = obj(verdict={"enum": ["stands", "refuted", "unsure"]}, reason=S, deciding_quote=S)
 
 
@@ -36,8 +36,9 @@ def try_request(tool, req, model, k):
         end = claude.run(req["ask"], USER, model, "test agents", ["--mcp-config", p("mcp.json"), "--allowedTools", f"mcp__account__{tool['name']}"])
         calls = [json.loads(x) for x in open(p("log"), encoding="utf-8")] if os.path.exists(p("log")) else []
     ok = [c["args"] for c in calls if not c["errors"]]
-    missed = rules.meets(ok[-1], req["needs"]) if ok else req["needs"]
-    return {"ask": req["ask"], "model": model, "run": k, "calls": calls, "accepted": ok[-1] if ok else None, "missed": missed, "said": end.get("result")}
+    best = min(ok, key=lambda c: len(rules.meets(c, req["needs"]))) if ok else None
+    missed = rules.meets(best, req["needs"]) if ok else req["needs"]
+    return {"ask": req["ask"], "model": model, "run": k, "calls": calls, "accepted": best, "missed": missed, "said": end.get("result")}
 
 
 def test(tool, reqs, repeat, pool):
@@ -54,7 +55,7 @@ def check_gap(tool, others, gap, docs, before, reqs, repeat, pool):
     failed = [r for r in before if r["missed"]]
     if not failed:
         return {**out, "status": "harmless", "note": "Every test request worked with the tool as it is."}
-    accepted = [r["accepted"] for r in before if r["accepted"]]
+    accepted = [c["args"] for r in before for c in r["calls"] if not c["errors"]]
     seen = [{"user asked": r["ask"], "missing": r["missed"], "calls": r["calls"][-2:]} for r in failed[:4]]
     problem = ""
     for _ in range(2):
@@ -116,7 +117,7 @@ def run(tool, others, docs_index, repeat=2, max_gaps=4, say=print):
         say(f"lead: {len(firsts)} different gaps, testing {len(picked)}"), [say(f"  {g['title']}") for g in picked]
 
         def tests(u):
-            reqs = claude.role("tester", {"operation": tool["name"], "documentation": docs[u]}, REQUESTS, THINK)["requests"]
+            reqs = claude.role("tester", {"operation": tool["name"], "passages": [g["docs_quote"] for g in picked if g["page"] == u], "documentation": docs[u]}, REQUESTS, THINK)["requests"]
             for r in reqs:
                 r["rejected"] = rules.request_is_blind(r, docs[u])
             use = [r for r in reqs if not r["rejected"]]

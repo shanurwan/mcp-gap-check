@@ -55,6 +55,13 @@ class Rules(unittest.TestCase):
         self.assertTrue(rules.matches("+15550051310", "15550051310"))
         self.assertFalse(rules.matches("+15", "15"))
 
+    def test_set(self):
+        capped = json.loads(json.dumps(TOOL))
+        capped["inputSchema"]["properties"]["text"]["maxLength"] = 3
+        new, why = rules.patch_is_safe(capped, [{"op": "set", "path": "/inputSchema/properties/text/maxLength", "value_json": "5"}], [{"text": "hi"}])
+        self.assertEqual((why, new["inputSchema"]["properties"]["text"]["maxLength"]), (None, 5))
+        self.assertIsNone(rules.patch_is_safe(capped, [{"op": "set", "path": "/inputSchema/properties/text/maxLength", "value_json": "1"}], [{"text": "hi"}])[0])
+
     def test_bad_patches(self):
         for want, edits in {
             "1 to 6": [], "refuses a call": [ADD, {"op": "add", "path": "/inputSchema/required/-", "value_json": '"expires_in"'}],
@@ -62,6 +69,7 @@ class Rules(unittest.TestCase):
             "doesn't apply": [{"op": "replace_text", "path": "/description", "old": "letter", "new": "x"}],
             "already exists": [{"op": "add", "path": "/inputSchema/additionalProperties", "value_json": "true"}],
             "600": [{"op": "replace_text", "path": "/description", "old": "note", "new": "n" * 700}],
+            "single values": [{"op": "set", "path": "/inputSchema/properties", "value_json": "1"}],
             "only touch": [{"op": "replace_text", "path": "/name", "old": "send", "new": "x"}],
         }.items():
             with self.subTest(want):

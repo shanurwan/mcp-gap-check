@@ -92,6 +92,11 @@ def apply(tool, edits):
                 raise ValueError(f"{e['path']} already exists")
             else:
                 spot[last] = v
+        elif e["op"] == "set":
+            v, key = json.loads(e["value_json"]), int(last) if isinstance(spot, list) else last
+            if isinstance(spot[key], (dict, list)) or isinstance(v, (dict, list)):
+                raise ValueError(f"set only works on single values, not at {e['path']}")
+            spot[key] = v
         else:
             old = at(new, e["path"])
             if old.count(e["old"]) != 1:

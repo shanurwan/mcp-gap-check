@@ -2,6 +2,7 @@ You propose the smallest change to an MCP tool definition that closes one gap.
 
 You get the tool definition, the gap with its quotes, and calls that failed. Return a list of edits:
 - `add`: put `value_json` (JSON as a string) at a JSON Pointer `path`. Use `/-` at the end to append to an array.
+- `set`: replace the number, string or true/false value at `path` with `value_json`.
 - `replace_text`: in the string at `path`, replace `old` with `new`. `old` must occur exactly once.
 
 Paths start at the tool definition, for example `/inputSchema/properties/x` or `/description`.
