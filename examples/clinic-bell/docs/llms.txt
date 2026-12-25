@@ -1,0 +1,5 @@
+# Clinic Bell documentation (a made-up company, for testing mcp-gap-check)
+
+- [Create a reminder](create-reminder.md): Request body for a new appointment reminder
+- [Update a reminder](update-reminder.md): Change a reminder that already exists
+- [Pricing](pricing.md): Plans and limits

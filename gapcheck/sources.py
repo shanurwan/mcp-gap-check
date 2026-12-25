@@ -1,5 +1,5 @@
 """Read tool definitions and documentation. Read-only: this never calls a tool on the server."""
-import hashlib, json, pathlib, re, urllib.request
+import hashlib, json, pathlib, re, urllib.parse, urllib.request
 
 CACHE = pathlib.Path(".cache")
 
@@ -36,6 +36,8 @@ def load_tools(where):
 
 
 def page(url):
+    if not url.startswith("http"):
+        return pathlib.Path(url).read_text(encoding="utf-8")
     f = CACHE / (hashlib.sha256(url.encode()).hexdigest()[:16] + ".md")
     if not f.exists():
         CACHE.mkdir(exist_ok=True)
@@ -44,5 +46,6 @@ def page(url):
 
 
 def index(url):
-    """Parse an llms.txt file into {url: title and summary}."""
-    return {u: f"{t}: {rest.strip(': ')}" for t, u, rest in re.findall(r"\[([^\]]+)\]\((https?://[^)\s]+)\)([^\n]*)", page(url)) if not u.endswith("llms.txt")}
+    """Parse an llms.txt file, on the web or on disk, into {address: title and summary}."""
+    join = (lambda u: urllib.parse.urljoin(url, u)) if url.startswith("http") else (lambda u: (pathlib.Path(url).parent / u).as_posix())
+    return {join(u): f"{t}: {rest.strip(': ')}" for t, u, rest in re.findall(r"\[([^\]]+)\]\(([^)\s]+)\)([^\n]*)", page(url)) if not u.endswith("llms.txt")}

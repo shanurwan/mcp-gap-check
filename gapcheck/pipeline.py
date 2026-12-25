@@ -49,7 +49,7 @@ def score(runs, ask=None):
     return sum(not r["missed"] for r in q), len(q)
 
 
-def check_gap(tool, gap, docs, before, reqs, repeat, pool):
+def check_gap(tool, others, gap, docs, before, reqs, repeat, pool):
     out = {"gap": gap, "before": score(before)}
     failed = [r for r in before if r["missed"]]
     if not failed:
@@ -71,9 +71,9 @@ def check_gap(tool, gap, docs, before, reqs, repeat, pool):
         t["gain"] = rules.gain(tool, fix["edits"], *([r for r in runs if r["ask"] == t["ask"]] for runs in (before, after)))
     out.update(fix=fix, after=score(after), gain=sum(t["gain"] for t in table), table=table, after_runs=after)
     if out["gain"] < 2:
-        return {**out, "status": "fix didn't help", "note": "The change won fewer than 2 runs that the original tool could not have won."}
+        return {**out, "status": "not proven", "note": "The test showed no win from this change. Either it doesn't help, or no request used this option."}
     worse = [t["ask"] for t in table if t["after"][0] < t["before"][0]]
-    v = claude.role("reviewer", {"claimed_gap": {k: gap[k] for k in ("title", "docs_quote", "tool_quote")}, "tool": tool, "documentation": docs, "proposed_change": fix,
+    v = claude.role("reviewer", {"claimed_gap": {k: gap[k] for k in ("title", "docs_quote", "tool_quote")}, "tool": tool, "other_tools_on_this_server": others, "documentation": docs, "proposed_change": fix,
                                  "test_results": table, "calls_before": seen, "calls_after": [{"user asked": r["ask"], "call": r["accepted"]} for r in after if not r["missed"]][:4]},
                     VERDICT, REVIEW)
     status = {"stands": "confirmed", "refuted": "refuted", "unsure": "needs a person"}[v["verdict"]]
@@ -82,7 +82,8 @@ def check_gap(tool, gap, docs, before, reqs, repeat, pool):
     return {**out, "review": v, "worse": worse, "status": status, "note": v["reason"]}
 
 
-def run(tool, docs_index, repeat=2, max_gaps=4, say=print):
+def run(tool, others, docs_index, repeat=2, max_gaps=4, say=print):
+    others = "\n".join(f"{t['name']}: {' '.join(t.get('description', '').split())[:200]}" for t in others) or "none"
     idx = sources.index(docs_index)
     # Agent calls are limited in claude.py. Two pools, so a waiting page never blocks its own test runs.
     with cf.ThreadPoolExecutor(8) as pages_pool, cf.ThreadPoolExecutor(32) as pool:
@@ -93,7 +94,7 @@ def run(tool, docs_index, repeat=2, max_gaps=4, say=print):
         docs = {u: sources.page(u)[:60000] for u in pages}
 
         def scout(u):
-            return [{**g, "page": u} for g in claude.role("scout", {"tool": tool, "documentation": docs[u]}, GAPS, THINK)["gaps"]]
+            return [{**g, "page": u} for g in claude.role("scout", {"tool": tool, "other_tools_on_this_server": others, "documentation": docs[u]}, GAPS, THINK)["gaps"]]
 
         raw = [g for gs in pages_pool.map(scout, pages) for g in gs]
         for g in raw:
@@ -124,7 +125,7 @@ def run(tool, docs_index, repeat=2, max_gaps=4, say=print):
         need = list(dict.fromkeys(g["page"] for g in picked))
         by_page = dict(zip(need, pages_pool.map(tests, need)))
         say("tests on the tool as it is: " + ", ".join("%d of %d met the request" % score(t[2]) for t in by_page.values()))
-        found = list(pages_pool.map(lambda g: {**check_gap(tool, g, docs[g["page"]], by_page[g["page"]][2], by_page[g["page"]][1], repeat, pool), "page": g["page"]}, picked))
+        found = list(pages_pool.map(lambda g: {**check_gap(tool, others, g, docs[g["page"]], by_page[g["page"]][2], by_page[g["page"]][1], repeat, pool), "page": g["page"]}, picked))
     for f in found:
         say(f"{f['status'].upper()}: {f['gap']['title']}")
     return {"tool": tool["name"], "pages": pages, "scouted": raw, "not_tested": left, "tests": {u: {"requests": t[0], "before": t[2]} for u, t in by_page.items()},

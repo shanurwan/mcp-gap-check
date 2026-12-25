@@ -37,10 +37,11 @@ def main():
             f.write(json.dumps({"gap": r["findings"][a.number - 1]["gap"]["title"], "decision": a.decision, "why": a.why}, ensure_ascii=False) + "\n")
         return
     out.mkdir(parents=True, exist_ok=True)
-    tool = next(t for t in sources.load_tools(a.tools) if t["name"] == a.tool)
+    tools = sources.load_tools(a.tools)
+    tool = next(t for t in tools if t["name"] == a.tool)
     (out / "tool.json").write_text(json.dumps(tool, indent=1, ensure_ascii=False), encoding="utf-8")
     start = time.time()
-    r = pipeline.run(tool, a.docs, a.repeat, a.max_gaps)
+    r = pipeline.run(tool, [t for t in tools if t is not tool], a.docs, a.repeat, a.max_gaps)
     r["seconds"] = round(time.time() - start)
     (out / "result.json").write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "report.md").write_text(report(r), encoding="utf-8")

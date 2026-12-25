@@ -1,0 +1,96 @@
+[
+ {
+  "name": "create_reminder",
+  "description": "Create an appointment reminder for a patient. Messages can be up to 300 characters. Backup numbers are contacted in the order given.",
+  "inputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "patient_phone",
+    "message",
+    "send_at"
+   ],
+   "properties": {
+    "patient_phone": {
+     "type": "string",
+     "description": "Phone number with country code."
+    },
+    "message": {
+     "type": "string",
+     "maxLength": 300
+    },
+    "send_at": {
+     "type": "string",
+     "description": "Local time, for example 2027-03-01T09:00."
+    },
+    "language": {
+     "type": "string",
+     "enum": [
+      "en",
+      "ms",
+      "de"
+     ]
+    },
+    "backup_phones": {
+     "type": "array",
+     "maxItems": 3,
+     "items": {
+      "type": "string"
+     }
+    },
+    "confirm_button": {
+     "type": "string",
+     "maxLength": 20
+    },
+    "location_note": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "update_reminder",
+  "description": "Change or pause a reminder that hasn't been sent.",
+  "inputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id"
+   ],
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "send_at": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    },
+    "pause_until": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "add_attachment",
+  "description": "Add a map or a preparation sheet to a reminder.",
+  "inputSchema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "url"
+   ],
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    }
+   }
+  }
+ }
+]

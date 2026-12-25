@@ -1,0 +1,12 @@
+{
+ "planted_gaps": {
+  "fallback_channel": "documented field, missing from the tool",
+  "backup_phones": "docs allow 5 numbers, the tool allows 3",
+  "pt": "documented language, missing from the tool"
+ },
+ "traps": {
+  "priority": "on the page, but removed from the API",
+  "attachments": "handled by another tool",
+  "pause_until": "belongs to another operation"
+ }
+}
