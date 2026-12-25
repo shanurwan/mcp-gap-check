@@ -1,0 +1,109 @@
+"""The rules that agents can't talk their way around. Each returns a reason to reject, or None."""
+import copy, json, re
+
+import jsonschema
+
+
+def squash(s):
+    return re.sub(r"\s+", "", s.replace("\\", ""))
+
+
+def quotes_are_exact(gap, tool, docs):
+    for side, text in (("docs_quote", docs), ("tool_quote", json.dumps(tool, ensure_ascii=False) + tool.get("description", ""))):
+        q = squash(gap[side])
+        if len(q) < 8 or q not in squash(text):
+            return f"{side} is not in the source"
+
+
+def request_is_blind(req, docs):
+    for n in req["needs"]:
+        if n["key"] not in docs:
+            return f"{n['key']} is not on the page"
+        if "_" in n["key"] and n["key"].lower() in req["ask"].lower():
+            return f"the request gives away the field name {n['key']}"
+    return None if req["needs"] else "nothing to check"
+
+
+def values(obj, key):
+    if isinstance(obj, str) and obj.lstrip()[:1] in ("{", "["):
+        try:
+            obj = json.loads(obj)
+        except ValueError:
+            return
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == key:
+                yield v
+            yield from values(v, key)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from values(v, key)
+
+
+def norm(v):
+    return re.sub(r"\s+", " ", v if isinstance(v, str) else json.dumps(v)).strip().lower()
+
+
+def meets(call, needs):
+    """Return the needs that the call misses."""
+    return [n for n in needs if not any(norm(v) == norm(n["value"]) for v in values(call, n["key"]))]
+
+
+def at(doc, pointer):
+    for part in pointer.strip("/").split("/") if pointer.strip("/") else []:
+        part = part.replace("~1", "/").replace("~0", "~")
+        doc = doc[int(part)] if isinstance(doc, list) else doc[part]
+    return doc
+
+
+def apply(tool, edits):
+    new = copy.deepcopy(tool)
+    for e in edits:
+        parent, _, last = e["path"].rpartition("/")
+        spot = at(new, parent)
+        if e["op"] == "add":
+            v = json.loads(e["value_json"])
+            if isinstance(spot, list):
+                spot.append(v) if last == "-" else spot.insert(int(last), v)
+            elif last in spot:
+                raise ValueError(f"{e['path']} already exists")
+            else:
+                spot[last] = v
+        else:
+            old = at(new, e["path"])
+            if old.count(e["old"]) != 1:
+                raise ValueError(f"old text occurs {old.count(e['old'])} times at {e['path']}")
+            spot[int(last) if isinstance(spot, list) else last] = old.replace(e["old"], e["new"])
+    return new
+
+
+def open_objects(schema):
+    """Count object schemas that name their fields but also accept unknown ones."""
+    n = 0
+    if isinstance(schema, dict):
+        n += "properties" in schema and schema.get("additionalProperties", True) is not False
+        n += sum(open_objects(v) for v in schema.values())
+    elif isinstance(schema, list):
+        n += sum(open_objects(v) for v in schema)
+    return n
+
+
+def patch_is_safe(tool, edits, accepted_calls):
+    """Apply the edits. Return (new tool, None) or (None, reason)."""
+    if not 1 <= len(edits) <= 6:
+        return None, "needs 1 to 6 edits"
+    if any(not e["path"].startswith(("/description", "/inputSchema/")) for e in edits):
+        return None, "edits may only touch the description and the input schema"
+    try:
+        new = apply(tool, edits)
+        jsonschema.Draft202012Validator.check_schema(new["inputSchema"])
+    except (KeyError, IndexError, ValueError, TypeError, AttributeError, jsonschema.SchemaError) as e:
+        return None, f"doesn't apply: {type(e).__name__} {str(e)[:200]}"
+    if len(new["description"]) - len(tool["description"]) > 600:
+        return None, "adds more than 600 characters to the description"
+    if open_objects(new["inputSchema"]) > open_objects(tool["inputSchema"]):
+        return None, "allows unknown fields"
+    v = jsonschema.Draft202012Validator(new["inputSchema"])
+    if any(not v.is_valid(c) for c in accepted_calls):
+        return None, "refuses a call the tool accepts today"
+    return new, None
