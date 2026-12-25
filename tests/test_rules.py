@@ -27,6 +27,18 @@ class Rules(unittest.TestCase):
         self.assertEqual(rules.meets({"expires_in": 6}, need), need)
         self.assertEqual(rules.meets({"text": "expires_in 5"}, need), need)
 
+    def test_meets_nested(self):
+        call = {"parts": [{"type": "BODY", "example": {"body_text": [["Ana", "20%"]]}}, {"type": "FOOTER", "minutes": 10}]}
+        ok = lambda k, v: not rules.meets(call, [{"key": k, "value": v}])  # noqa: E731
+        self.assertTrue(ok("body_text", '[["Ana", "20%"]]'))
+        self.assertTrue(ok("parts", '[{"type": "body"}, {"type": "FOOTER", "minutes": 10}]'))
+        self.assertFalse(ok("body_text", '[["20%", "Ana"]]'))
+        self.assertFalse(ok("body_text", "Ana"))
+        self.assertFalse(ok("parts", '[{"type": "FOOTER", "minutes": 5}]'))
+        self.assertFalse(ok("parts", '[{"type": "BODY", "minutes": 10}]'))
+        self.assertTrue(rules.matches([["Pablo"]], "Pablo"))
+        self.assertFalse(rules.matches({"a": 1}, "1"))
+
     def test_good_patch(self):
         new, why = rules.patch_is_safe(TOOL, [ADD, {"op": "replace_text", "path": "/description", "old": "note.", "new": "note. It can expire."}], [{"text": "hi"}])
         self.assertIsNone(why)

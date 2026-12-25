@@ -40,13 +40,35 @@ def values(obj, key):
             yield from values(v, key)
 
 
+def parsed(v):
+    if isinstance(v, str):
+        try:
+            return json.loads(v)
+        except ValueError:
+            pass
+    return v
+
+
 def norm(v):
     return re.sub(r"\s+", " ", v if isinstance(v, str) else json.dumps(v)).strip().lower()
 
 
+def matches(got, want):
+    """True if got holds everything in want. Extra fields are fine. List items must appear in the same order."""
+    got, want = parsed(got), parsed(want)
+    if isinstance(want, dict):
+        return isinstance(got, dict) and all(k in got and matches(got[k], v) for k, v in want.items())
+    if isinstance(want, list):
+        rest = iter(got if isinstance(got, list) else [])
+        return all(any(matches(g, w) for g in rest) for w in want)
+    if isinstance(got, list):  # a single sample value inside the lists the API asks for
+        return len(got) == 1 and matches(got[0], want)
+    return not isinstance(got, dict) and norm(got) == norm(want)
+
+
 def meets(call, needs):
     """Return the needs that the call misses."""
-    return [n for n in needs if not any(norm(v) == norm(n["value"]) for v in values(call, n["key"]))]
+    return [n for n in needs if not any(matches(v, n["value"]) for v in values(call, n["key"]))]
 
 
 def at(doc, pointer):
